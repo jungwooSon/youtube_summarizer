@@ -1,0 +1,54 @@
+# 최소 예시 (.gitignore)
+@'
+# OS/IDE
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+# macOS
+.DS_Store
+# Editor swap/backup
+*.swp
+*.swo
+*.bak
+# Python tooling caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+# Packaging/metadata
+*.egg-info/
+*.egg
+dist-info/
+# Python
+.venv/
+env/
+venv/
+__pycache__/
+*.pyc
+# Node
+node_modules/
+# Build/Logs
+dist/
+build/
+logs/
+logs_backup/
+# Project outputs and temp artifacts
+outputs/
+cache/
+temp/
+tmp*/
+# Downloader/transcoder temporaries
+*.part
+*.ytdl
+# Etc
+*.log
+*.tmp
+.env
+'@ | Set-Content .gitignore -Encoding UTF8
+
+# 텍스트 자동 정규화 (.gitattributes)
+@'
+* text=auto
+'@ | Set-Content .gitattributes -Encoding UTF8

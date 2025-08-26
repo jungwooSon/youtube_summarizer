@@ -1,0 +1,40 @@
+# YouTube Summarizer - Required Libraries
+
+# Web Interface
+streamlit>=1.28.0
+
+# YouTube Download
+yt-dlp>=2023.7.6
+
+# Speech-to-Text
+faster-whisper>=0.9.0
+
+# OpenAI API
+openai>=1.0.0
+
+# Notion API
+notion-client>=2.2.1
+
+# Environment Management
+python-dotenv>=1.0.0
+
+# Logging
+loguru>=0.7.0
+
+# Audio Processing
+pydub>=0.25.1
+
+# FFmpeg wrapper (for audio conversion) - 선택사항
+# ffmpeg-python>=0.2.0
+
+# Token Management
+tiktoken>=0.5.0
+
+# Progress Bars
+tqdm>=4.65.0
+
+# System Monitoring
+psutil>=5.9.0
+
+# Additional utilities
+pathlib2>=2.3.7 

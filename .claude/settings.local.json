@@ -1,0 +1,23 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(echo $OS)",
+      "Bash(node:*)",
+      "Bash(npm:*)",
+      "Bash(claude mcp add filesystem -s user:*)",
+      "Bash(claude mcp add github -s user:*)",
+      "Bash(claude mcp:*)",
+      "Bash(npx:*)",
+      "Bash(echo $USERNAME)",
+      "WebFetch(domain:github.com)",
+      "Bash(claude --version)",
+      "Bash(uv:*)",
+      "Bash(chcp 65001)",
+      "Bash(SuperClaude install --quick --yes)",
+      "Bash(ls:*)",
+      "Bash(timeout:*)",
+      "Bash(echo $PATH)"
+    ],
+    "deny": []
+  }
+}
