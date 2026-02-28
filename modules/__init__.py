@@ -8,6 +8,7 @@ from .transcriber import WhisperTranscriber
 from .summarizer import TextSummarizer
 from .notion_writer import NotionWriter
 from .progress_tracker import ProgressTracker, ProcessingStage
+from .qt_pipeline import YouTubeToTextService
 
 __all__ = [
     'ChunkProcessor',
@@ -16,5 +17,6 @@ __all__ = [
     'TextSummarizer',
     'NotionWriter',
     'ProgressTracker',
-    'ProcessingStage'
+    'ProcessingStage',
+    'YouTubeToTextService',
 ] 

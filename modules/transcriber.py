@@ -16,6 +16,16 @@ except ImportError:
     logger.warning("faster-whisper가 설치되지 않았습니다. pip install faster-whisper")
     WhisperModel = None
 
+# VAD 필터 사용 가능 여부 (onnxruntime 필요)
+try:
+    import onnxruntime  # type: ignore[import]  # noqa: F401
+
+    VAD_AVAILABLE = True
+    logger.info("onnxruntime 감지됨 - Whisper VAD 필터 사용 가능")
+except Exception:
+    VAD_AVAILABLE = False
+    logger.info("onnxruntime 미설치 - Whisper VAD 필터를 비활성화합니다.")
+
 from config import config
 
 
@@ -73,18 +83,44 @@ class WhisperTranscriber:
         try:
             logger.info(f"오디오 전사 시작: {audio_path.name}")
             start_time = time.time()
-            
-            # Whisper 전사 실행
-            segments, info = self.model.transcribe(
-                str(audio_path),
+
+            # Whisper 전사 실행 설정
+            transcribe_kwargs = dict(
                 language="ko",  # 한국어 우선
                 beam_size=5,
                 best_of=5,
                 temperature=0.0,
                 condition_on_previous_text=False,
-                vad_filter=True,  # Voice Activity Detection
-                vad_parameters=dict(min_silence_duration_ms=1000)
             )
+
+            # onnxruntime 이 있는 경우에만 VAD 필터 활성화
+            if VAD_AVAILABLE:
+                transcribe_kwargs.update(
+                    vad_filter=True,
+                    vad_parameters=dict(min_silence_duration_ms=1000),
+                )
+
+            try:
+                segments, info = self.model.transcribe(str(audio_path), **transcribe_kwargs)
+            except Exception as e:
+                # onnxruntime 미설치 등으로 VAD 관련 에러가 날 경우 VAD 없이 한 번 더 시도
+                msg = str(e)
+                if "onnxruntime" in msg or "VAD filter requires the onnxruntime package" in msg:
+                    logger.warning(
+                        "VAD 필터 적용 중 onnxruntime 관련 오류 발생 - VAD 없이 재시도합니다: %s",
+                        msg,
+                    )
+                    segments, info = self.model.transcribe(
+                        str(audio_path),
+                        language="ko",
+                        beam_size=5,
+                        best_of=5,
+                        temperature=0.0,
+                        condition_on_previous_text=False,
+                        vad_filter=False,
+                    )
+                else:
+                    raise
             
             # 세그먼트를 텍스트로 결합
             transcript_text = ""
