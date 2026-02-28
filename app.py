@@ -34,6 +34,14 @@ class YouTubeSummarizerApp:
         self.progress_tracker = None
         self.current_video_info = None
         
+        # 세션 상태 초기화 (대기열 관리용)
+        if "video_queue" not in st.session_state:
+            st.session_state.video_queue = []
+        if "queue_auto_id" not in st.session_state:
+            st.session_state.queue_auto_id = 0
+        if "current_queue_index" not in st.session_state:
+            st.session_state.current_queue_index = None
+        
     def setup_page_config(self):
         """Streamlit 페이지 설정"""
         st.set_page_config(
@@ -243,14 +251,31 @@ class YouTubeSummarizerApp:
                     # 영상 정보 표시
                     st.subheader("📺 영상 정보")
                     
-                    col1, col2 = st.columns([2, 1])
+                    # 썸네일과 정보를 함께 표시
+                    col1, col2, col3 = st.columns([1, 2, 1])
                     
                     with col1:
+                        # 썸네일 표시
+                        if video_info.get('thumbnail'):
+                            try:
+                                st.image(
+                                    video_info['thumbnail'], 
+                                    caption="영상 썸네일",
+                                    width=200,
+                                    use_container_width=True
+                                )
+                            except Exception as e:
+                                st.write("🖼️ *썸네일을 로드할 수 없습니다*")
+                                logger.warning(f"썸네일 로드 실패: {e}")
+                        else:
+                            st.write("🖼️ *썸네일 없음*")
+                    
+                    with col2:
                         st.write(f"**제목:** {video_info['title']}")
                         st.write(f"**채널:** {video_info['uploader']}")
                         st.write(f"**설명:** {video_info['description']}")
                     
-                    with col2:
+                    with col3:
                         duration_min = video_info['duration'] / 60
                         st.metric("재생 시간", f"{duration_min:.1f}분")
                         st.metric("조회수", f"{video_info['view_count']:,}")
@@ -289,21 +314,58 @@ class YouTubeSummarizerApp:
         
         with col1:
             start_btn = st.button(
-                "🚀 변환 시작", 
+                "🚀 이 영상만 바로 변환", 
                 type="primary",
                 disabled=not url
             )
         
         with col2:
-            if st.button("🔄 초기화"):
-                st.rerun()
+            # 현재 입력 URL을 대기열에 추가
+            add_btn = st.button(
+                "➕ 대기열에 추가",
+                disabled=not url
+            )
         
-        # 처리 시작
-        if start_btn:
+        with col3:
+            # 대기열에 있는 다음 영상을 처리
+            has_pending = any(
+                item.get("status", "pending") in ["pending", "error"]
+                for item in st.session_state.video_queue
+            )
+            queue_start_btn = st.button(
+                "▶️ 대기열 처리 시작",
+                type="secondary",
+                disabled=not has_pending
+            )
+        
+        # 초기화 버튼은 아래에 별도로 배치
+        if st.button("🔄 전체 초기화"):
+            st.session_state.video_queue = []
+            st.session_state.queue_auto_id = 0
+            st.session_state.current_queue_index = None
+            st.rerun()
+        
+        # 버튼 동작 처리
+        if start_btn and url:
+            # 기존 방식: 현재 URL만 바로 처리
             self.process_video(url)
+        
+        if add_btn and url:
+            self.add_to_queue(url)
+        
+        if queue_start_btn and has_pending:
+            self.process_next_in_queue()
+        
+        # 대기열 표시
+        self.render_queue_section()
     
-    def process_video(self, url: str):
-        """비디오 처리 메인 함수"""
+    def process_video(self, url: str, queue_index: int | None = None):
+        """비디오 처리 메인 함수
+        
+        Args:
+            url: 유튜브 영상 URL
+            queue_index: 대기열에서 처리할 경우 해당 인덱스 (옵션)
+        """
         # 진행상황 추적기 초기화
         progress_placeholder = st.empty()
         
@@ -442,7 +504,31 @@ class YouTubeSummarizerApp:
             chunk_processor.cleanup_chunks(config.CHUNKS_DIR)
             downloader.cleanup_downloads(config.AUDIO_DIR)
             
+            # 대기열 상태 갱신
+            if queue_index is not None:
+                try:
+                    queue = st.session_state.video_queue
+                    if 0 <= queue_index < len(queue):
+                        queue[queue_index]["status"] = "completed"
+                        queue[queue_index]["error"] = ""
+                        st.session_state.video_queue = queue
+                        st.session_state.current_queue_index = None
+                except Exception as e:
+                    logger.error(f"대기열 상태 갱신 중 오류: {e}")
+            
         except Exception as e:
+            # 대기열 상태 갱신 (실패)
+            if queue_index is not None:
+                try:
+                    queue = st.session_state.video_queue
+                    if 0 <= queue_index < len(queue):
+                        queue[queue_index]["status"] = "error"
+                        queue[queue_index]["error"] = str(e)
+                        st.session_state.video_queue = queue
+                        st.session_state.current_queue_index = None
+                except Exception as ee:
+                    logger.error(f"대기열 오류 상태 갱신 중 추가 오류: {ee}")
+            
             if self.progress_tracker:
                 if self.progress_tracker.current_stage:
                     self.progress_tracker.complete_stage(
@@ -519,6 +605,109 @@ class YouTubeSummarizerApp:
         }
         return stage_names.get(stage_name, stage_name)
     
+    def add_to_queue(self, url: str):
+        """현재 입력된 URL을 대기열에 추가"""
+        try:
+            downloader = YouTubeDownloader()
+            video_info = downloader.get_video_metadata(url)
+            
+            if not video_info:
+                st.error("영상 정보를 가져올 수 없습니다. URL을 다시 확인해주세요.")
+                return
+            
+            queue_id = st.session_state.queue_auto_id
+            st.session_state.queue_auto_id += 1
+            
+            item = {
+                "id": queue_id,
+                "url": url,
+                "title": video_info.get("title") or "제목 없음",
+                "duration": video_info.get("duration"),
+                "uploader": video_info.get("uploader"),
+                "status": "pending",  # pending, processing, completed, error
+                "error": "",
+            }
+            
+            st.session_state.video_queue.append(item)
+            st.success(f"✅ 대기열에 추가됨: {item['title']}")
+        
+        except Exception as e:
+            st.error(f"대기열에 추가 중 오류가 발생했습니다: {e}")
+            logger.error(f"대기열 추가 오류: {e}")
+    
+    def process_next_in_queue(self):
+        """대기열에서 다음 영상을 찾아 처리"""
+        queue = st.session_state.video_queue
+        
+        # 대기 또는 오류 상태인 첫 번째 항목 찾기
+        next_index = None
+        for idx, item in enumerate(queue):
+            if item.get("status", "pending") in ["pending", "error"]:
+                next_index = idx
+                break
+        
+        if next_index is None:
+            st.info("대기 중인 영상이 없습니다.")
+            return
+        
+        # 상태 갱신 후 처리 시작
+        queue[next_index]["status"] = "processing"
+        queue[next_index]["error"] = ""
+        st.session_state.video_queue = queue
+        st.session_state.current_queue_index = next_index
+        
+        url = queue[next_index]["url"]
+        st.info(f"▶️ 대기열에서 다음 영상 처리 시작: {queue[next_index]['title']}")
+        
+        # 선택된 항목 처리
+        self.process_video(url, queue_index=next_index)
+    
+    def render_queue_section(self):
+        """현재 대기열 상태 표시"""
+        st.subheader("📚 변환 대기열")
+        
+        queue = st.session_state.video_queue
+        if not queue:
+            st.info("현재 대기열에 등록된 영상이 없습니다. URL을 입력하고 '➕ 대기열에 추가' 버튼을 눌러주세요.")
+            return
+        
+        status_display = {
+            "pending": ("⏳", "대기 중"),
+            "processing": ("🔄", "처리 중"),
+            "completed": ("✅", "완료"),
+            "error": ("❌", "오류"),
+        }
+        
+        for idx, item in enumerate(queue):
+            emoji, label = status_display.get(item.get("status", "pending"), ("❓", "알 수 없음"))
+            cols = st.columns([4, 2, 2, 1])
+            
+            with cols[0]:
+                st.markdown(f"**{idx + 1}. {item.get('title', '제목 없음')}**")
+                st.caption(item.get("url", ""))
+            
+            with cols[1]:
+                duration = item.get("duration")
+                if duration:
+                    st.write(f"⏱ 약 {duration / 60:.1f}분")
+                uploader = item.get("uploader")
+                if uploader:
+                    st.caption(f"채널: {uploader}")
+            
+            with cols[2]:
+                st.write(f"{emoji} {label}")
+                if item.get("status") == "error" and item.get("error"):
+                    st.caption(f"오류: {item['error']}")
+            
+            with cols[3]:
+                if st.button("🗑", key=f"queue_remove_{item['id']}"):
+                    # 항목 제거 후 다시 렌더링
+                    new_queue = [q for q in queue if q["id"] != item["id"]]
+                    st.session_state.video_queue = new_queue
+                    # 현재 처리 중이던 인덱스가 바뀔 수 있으므로 초기화
+                    st.session_state.current_queue_index = None
+                    st.rerun()
+    
     def render_results(self, video_info: dict, transcript: str, summary: str = None, notion_page_url: str = None):
         """결과 표시 및 텍스트 파일 저장"""
         st.header("📄 변환 완료!")
@@ -528,14 +717,30 @@ class YouTubeSummarizerApp:
         
         # 영상 정보 표시
         with st.expander("📺 영상 정보", expanded=True):
-            col1, col2 = st.columns([2, 1])
+            col1, col2, col3 = st.columns([1, 2, 1])
             
             with col1:
+                # 썸네일 표시
+                if video_info.get('thumbnail'):
+                    try:
+                        st.image(
+                            video_info['thumbnail'], 
+                            caption="영상 썸네일",
+                            width=150,
+                            use_container_width=True
+                        )
+                    except Exception as e:
+                        st.write("🖼️ *썸네일 없음*")
+                        logger.warning(f"썸네일 로드 실패: {e}")
+                else:
+                    st.write("🖼️ *썸네일 없음*")
+            
+            with col2:
                 st.write(f"**제목:** {video_info['title']}")
                 st.write(f"**채널:** {video_info['uploader']}")
                 st.write(f"**URL:** {video_info.get('original_url', video_info.get('webpage_url', 'N/A'))}")
             
-            with col2:
+            with col3:
                 duration_min = video_info['duration'] / 60
                 st.metric("영상 길이", f"{duration_min:.1f}분")
                 st.metric("텍스트 길이", f"{len(transcript):,}자")
@@ -722,9 +927,7 @@ URL: {video_info.get('original_url', video_info.get('webpage_url', 'N/A'))}
         self.render_sidebar()
         
         url = self.render_input_section()
-        
-        if url:
-            self.render_processing_section(url)
+        self.render_processing_section(url)
 
 
 # 메인 실행

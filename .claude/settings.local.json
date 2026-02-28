@@ -16,7 +16,8 @@
       "Bash(SuperClaude install --quick --yes)",
       "Bash(ls:*)",
       "Bash(timeout:*)",
-      "Bash(echo $PATH)"
+      "Bash(echo $PATH)",
+      "Bash(python:*)"
     ],
     "deny": []
   }

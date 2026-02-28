@@ -98,6 +98,9 @@ class YouTubeDownloader:
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                 info = ydl.extract_info(url, download=False)
                 
+                # 썸네일 URL 추출 (최고 품질 우선)
+                thumbnail_url = self._get_best_thumbnail(info.get('thumbnails', []))
+                
                 return {
                     'title': info.get('title', ''),
                     'duration': info.get('duration', 0),
@@ -105,12 +108,46 @@ class YouTubeDownloader:
                     'uploader': info.get('uploader', ''),
                     'upload_date': info.get('upload_date', ''),
                     'view_count': info.get('view_count', 0),
-                    'description': info.get('description', '')[:500] + '...' if info.get('description') else ''
+                    'description': info.get('description', '')[:500] + '...' if info.get('description') else '',
+                    'thumbnail': thumbnail_url,
+                    'webpage_url': info.get('webpage_url', ''),
+                    'original_url': url
                 }
                 
         except Exception as e:
             logger.error(f"비디오 정보 수집 실패: {e}")
             return None
+    
+    def _get_best_thumbnail(self, thumbnails: list) -> Optional[str]:
+        """최고 품질의 썸네일 URL 선택"""
+        if not thumbnails:
+            return None
+        
+        # 해상도별 우선순위 정의 (높은 순)
+        priority_resolutions = [
+            'maxresdefault',  # 최고 품질 (1920x1080)
+            'sddefault',      # 표준 품질 (640x480)
+            'hqdefault',      # 고품질 (480x360)
+            'mqdefault',      # 중간품질 (320x180)
+            'default'         # 기본 품질 (120x90)
+        ]
+        
+        # 우선순위대로 썸네일 찾기
+        for resolution in priority_resolutions:
+            for thumbnail in thumbnails:
+                thumbnail_id = thumbnail.get('id', '')
+                if resolution in thumbnail_id:
+                    return thumbnail.get('url')
+        
+        # 우선순위에 없으면 가장 큰 해상도 선택
+        if thumbnails:
+            best_thumbnail = max(
+                thumbnails, 
+                key=lambda x: (x.get('width', 0) * x.get('height', 0))
+            )
+            return best_thumbnail.get('url')
+        
+        return None
     
     def _is_valid_youtube_url(self, url: str) -> bool:
         """유튜브 URL 유효성 검사"""

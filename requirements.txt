@@ -25,7 +25,7 @@ loguru>=0.7.0
 pydub>=0.25.1
 
 # FFmpeg wrapper (for audio conversion) - 선택사항
-# ffmpeg-python>=0.2.0
+ffmpeg-python>=0.2.0
 
 # Token Management
 tiktoken>=0.5.0
@@ -37,4 +37,9 @@ tqdm>=4.65.0
 psutil>=5.9.0
 
 # Additional utilities
-pathlib2>=2.3.7 
+pathlib2>=2.3.7
+
+# Python 3.13 호환성 개선 (pyaudioop 문제 해결)
+soundfile>=0.12.1    # 오디오 I/O 대안
+numpy>=1.24.0        # 수치 연산 기반
+scipy>=1.11.0        # 신호 처리
