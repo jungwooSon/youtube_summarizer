@@ -32,6 +32,7 @@ node_modules/
 # Build/Logs
 dist/
 build/
+installer_output/
 logs/
 logs_backup/
 # Project outputs and temp artifacts

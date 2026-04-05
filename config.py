@@ -2,24 +2,47 @@
 YouTube Summarizer - Configuration Settings
 """
 import os
+import sys
 from pathlib import Path
 from dotenv import load_dotenv
 
 # Load environment variables
 load_dotenv()
 
+
+def _get_base_dir() -> Path:
+    """PyInstaller로 빌드된 exe일 때는 설치(실행) 위치 기준, 아니면 프로젝트 루트."""
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).parent
+    return Path(__file__).parent
+
+
+def _get_writable_root() -> Path:
+    """쓰기 가능한 루트: frozen일 때는 LOCALAPPDATA 사용(관리자 권한 불필요)."""
+    if getattr(sys, "frozen", False):
+        local_app = os.environ.get("LOCALAPPDATA", "")
+        if local_app:
+            root = Path(local_app) / "YouTube_텍스트_변환기"
+            root.mkdir(parents=True, exist_ok=True)
+            return root
+    return _get_base_dir()
+
+
 class Config:
     """Application configuration settings"""
-    
-    # Project paths
-    BASE_DIR = Path(__file__).parent
-    TEMP_DIR = BASE_DIR / "temp"
+
+    # Project paths (frozen 시 exe 위치 또는 프로젝트 루트)
+    BASE_DIR = _get_base_dir()
+    # 쓰기 가능한 디렉터리 루트 (frozen 시 LOCALAPPDATA 사용)
+    _WRITABLE_ROOT = _get_writable_root()
+
+    TEMP_DIR = _WRITABLE_ROOT / "temp"
     AUDIO_DIR = TEMP_DIR / "audio"
     CHUNKS_DIR = TEMP_DIR / "chunks"
     TRANSCRIPTS_DIR = TEMP_DIR / "transcripts"
-    CACHE_DIR = BASE_DIR / "cache"
-    LOGS_DIR = BASE_DIR / "logs"
-    OUTPUTS_DIR = BASE_DIR / "outputs"  # 텍스트 파일 저장 디렉토리
+    CACHE_DIR = _WRITABLE_ROOT / "cache"
+    LOGS_DIR = _WRITABLE_ROOT / "logs"
+    OUTPUTS_DIR = _WRITABLE_ROOT / "outputs"  # 텍스트 파일 저장 디렉토리
     
     # OpenAI Settings
     OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
